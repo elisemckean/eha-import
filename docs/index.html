@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EHA import for ARStat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a careful lab utility, calm and exact
+   IDEA the bench manifest: every tab of the workbook laid out as a strip, each block stamped read / skipped / copy / excluded
+   PICTURE the workbook map, drawn large beside the drop zone, filled from the files as they are read
+   COLOUR white, black, concrete #d8d8d4 planes, safety yellow #ffe600 only on what needs a person
+   TYPE Hanken Grotesk 700 titles + Hanken Grotesk 400/500 text
+   LAYOUT laptop: inputs left third, map right two thirds, decisions and table below full width; phone: title, map, inputs, decisions */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ececea);--mute:light-dark(#5d5d58,#a6a6a0);--plane:light-dark(#d8d8d4,#2c2c2a);--plane2:light-dark(#efefec,#232321);--line:light-dark(#b9b9b3,#45453f);--flag:#ffe600;--flagInk:#111111;--ok:light-dark(#111111,#ececea)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.4vw,52px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.2vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;font-weight:700;text-wrap:balance}
+h2{font-size:22px;line-height:1.2;letter-spacing:-.01em;margin:0 0 12px;font-weight:700}
+p{margin:0 0 10px;max-width:68ch}
+.lede{color:var(--mute);font-size:17px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:28px;align-items:start;margin-top:22px}
+.panel{background:var(--plane2);border:1px solid var(--line);padding:16px}
+.panel+.panel{margin-top:14px}
+label{display:block;font-weight:500;font-size:14px;margin:10px 0 4px}
+input[type=text],select,textarea{width:100%;font:16px/1.3 inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:9px 10px;min-height:44px}
+textarea{min-height:140px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+button,.btn{font:500 15px/1 inherit;min-height:44px;padding:0 16px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.primary{background:var(--ink);color:var(--bg)}
+button:hover{outline:2px solid var(--flag);outline-offset:1px}
+:focus-visible{outline:3px solid var(--flag);outline-offset:2px}
+button[disabled]{opacity:.45;cursor:not-allowed}
+.drop{border:2px dashed var(--ink);padding:22px 16px;text-align:center;background:var(--bg);cursor:pointer}
+.drop.on{background:var(--flag);color:var(--flagInk)}
+.drop strong{display:block;font-size:18px}
+.small{font-size:13px;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rule{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 44px;gap:6px;margin-bottom:6px}
+.rule button{padding:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:0;border-top:2px solid var(--ink);margin-bottom:14px}
+.fig1{padding:10px 12px 12px 0}
+.fig1 b{display:block;font-size:clamp(28px,3.4vw,40px);line-height:1;font-variant-numeric:tabular-nums}
+.fig1 span{font-size:14px;color:var(--mute)}
+.fig1.need b{background:var(--flag);color:var(--flagInk);display:inline-block;padding:2px 6px}
+.map{display:grid;gap:14px}
+.file h3{font-size:15px;margin:0 0 6px;font-weight:700;overflow-wrap:anywhere}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{background:var(--plane);border:1px solid var(--line);padding:8px 8px 6px;flex:1 1 150px;max-width:260px;display:flex;flex-direction:column;gap:6px}
+.tab.skip{background:transparent;border-style:dashed;color:var(--mute)}
+.tab.excl{background:repeating-linear-gradient(135deg,var(--plane) 0 6px,transparent 6px 12px)}
+.tab .nm{font-weight:700;font-size:13px;overflow-wrap:anywhere}
+.blocks{display:flex;flex-direction:column;gap:4px}
+.blk{background:var(--bg);border:1px solid var(--line);padding:4px 6px;font-size:13px;line-height:1.3}
+.blk.dup{background:repeating-linear-gradient(45deg,var(--bg) 0 5px,var(--plane2) 5px 10px);color:var(--mute)}
+.blk.flag{border-left:6px solid var(--flag)}
+.blk i{font-style:normal;color:var(--mute)}
+.tab .x{min-height:32px;font-size:13px;padding:0 8px;align-self:flex-start}
+.tab input{min-height:34px;font-size:14px;padding:4px 6px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin-top:4px}
+.legend span::before{content:"";display:inline-block;width:14px;height:10px;margin-right:6px;vertical-align:-1px;border:1px solid var(--line);background:var(--plane)}
+.legend .l2::before{background:var(--bg);border-left:5px solid var(--flag)}
+.legend .l3::before{background:repeating-linear-gradient(45deg,var(--bg) 0 3px,var(--plane2) 3px 6px)}
+.legend .l4::before{background:transparent;border-style:dashed}
+.fld{padding:10px 12px;margin:0 -12px;border-left:6px solid transparent}
+.fld+.fld{margin-top:6px}
+.fld.need{border-left-color:var(--flag);background:color-mix(in srgb,var(--flag) 22%,var(--plane2))}
+.fld .lbl{display:block;font-weight:500;font-size:14px;margin:0 0 4px}
+.fld label{margin-top:0}
+.hint{font-size:14px;color:var(--mute);margin:6px 0 0}
+.fld.need .why{color:var(--ink);font-size:14px;margin:8px 0 0}
+.why ul{margin:4px 0 0;padding-left:18px}
+.drow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,9em);gap:8px;align-items:center;margin-top:8px}
+.drow b{font-size:14px;overflow-wrap:anywhere;font-weight:500}
+.drow span{display:block;font-size:13px;color:var(--mute)}
+.ok{min-height:34px;font-size:13px;padding:0 10px;margin-top:8px}
+.iss{font-size:13px;line-height:1.35;padding:4px 6px;border-left:5px solid var(--flag);background:var(--bg)}
+.iss.info{border-left-color:var(--line);color:var(--mute)}
+.iss .ok{min-height:28px;margin:4px 0 0}
+.fig1 a{color:inherit;text-decoration:none}
+.vhead{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;justify-content:space-between}
+.vhead select{width:auto;max-width:100%}
+.key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin:10px 0}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key i{display:inline-block;width:22px;height:14px;border:1px solid var(--line)}
+.sheetwrap{overflow:auto;max-height:620px;border:1px solid var(--line);background:var(--bg)}
+table.sheet{border-collapse:collapse;width:auto;font-size:13px}
+table.sheet th,table.sheet td{border:1px solid var(--line);padding:3px 7px;max-width:15em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;position:static}
+table.sheet th{background:var(--plane);color:var(--mute);font-weight:500;text-align:center;position:sticky;top:0;z-index:1}
+table.sheet th.rn{position:sticky;left:0;z-index:2}
+table.sheet td.num{text-align:right}
+.r-L1,.r-hdrL1{background:light-dark(#cfe0ff,#25406a)}
+.r-egg,.r-hdrEgg{background:light-dark(#ffd6bd,#6a3a22)}
+.r-hdrL1,.r-hdrEgg,.r-hdrDose,.r-hdrTotal,.r-rep{font-weight:700}
+.r-dose,.r-hdrDose{box-shadow:inset 0 0 0 2px var(--ink);font-weight:700}
+.r-label{background:var(--ink);color:var(--bg);font-weight:700}
+.r-rep{text-decoration:underline}
+.r-date,.r-isolate{background:var(--plane);font-weight:700}
+.r-note{background:var(--flag);color:var(--flagInk)}
+.r-bad{background:var(--flag);color:#b3261e;box-shadow:inset 0 0 0 2px #b3261e;font-weight:700}
+.r-ign{opacity:.35}
+.r-hit{outline:3px solid var(--flag);outline-offset:-3px}
+.r-out{background:repeating-linear-gradient(135deg,var(--plane2) 0 4px,var(--bg) 4px 8px)!important;color:var(--mute)!important;text-decoration:line-through;box-shadow:none!important}
+.tab.flagtab{border-left:6px solid var(--flag)}
+.lo{margin-top:6px;font-size:14px}
+.lo label{display:flex;align-items:center;gap:8px;margin:4px 0;font-weight:400;font-size:14px;cursor:pointer;min-height:32px}
+.lo input{width:20px;height:20px;min-height:0;accent-color:var(--ink);flex:none}
+.lo.quiet label{color:var(--mute);font-size:13px}
+.lo.quiet .sub label{color:var(--ink);font-size:14px}
+.lo .sub{padding-left:14px;border-left:2px solid var(--line);margin:2px 0 0 9px}
+.r-edit{box-shadow:inset 0 0 0 3px #1b7f4b !important;font-weight:700}
+td.ed{cursor:pointer}
+td.ed:hover{outline:2px solid var(--ink);outline-offset:-2px}
+table.sheet td input{width:5.5em;min-height:28px;padding:2px 4px;font-size:14px}
+.readyline{font-weight:700;padding:8px 10px;margin:12px 0 4px;border-left:6px solid var(--flag);background:color-mix(in srgb,var(--flag) 22%,var(--bg))}
+.readyline.done{border-left-color:#1b7f4b;background:color-mix(in srgb,#1b7f4b 14%,var(--bg))}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.acts .ok{margin:0}
+.chg{display:flex;justify-content:space-between;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0;font-size:14px}
+.chg span{overflow-wrap:anywhere}
+.chg .ok{margin:0;flex:none}
+.blk .ok{min-height:28px;margin:4px 0 0}
+.blk.out{opacity:.6;text-decoration:line-through}
+.blk.out .ok{text-decoration:none}
+.irow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,8em);gap:8px;align-items:center;margin-top:8px;font-size:14px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.scroll{overflow-x:auto;max-height:520px;overflow-y:auto;border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--plane);font-weight:500}
+td.n{text-align:right}
+.seg{display:flex;gap:0;margin-bottom:10px}
+.seg button{border-radius:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.status{min-height:1.5em;font-size:14px}
+.err{color:#b3261e}
+details summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center}
+code{overflow-wrap:anywhere;font-size:14px}
+footer{border-top:1px solid var(--line)}
+@media(max-width:900px){.top{grid-template-columns:minmax(0,1fr)}.mapcol{order:-1}.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.tab{max-width:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>EHA import for ARStat</h1>
+<p class="lede">Drop in raw egg-hatch workbooks as your lab keeps them. The page finds the count blocks on every tab, builds one tidy table for ARStat, and lists what a person still needs to decide. Files are read in this browser; nothing is uploaded.</p>
+<div class="top">
+<div>
+  <div class="panel">
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose .xlsx workbooks">
+      <strong>Drop .xlsx workbooks here</strong>
+      <span class="small">or click to choose · several files at once is fine</span>
+    </div>
+    <input type="file" id="files" accept=".xlsx,.xlsm" multiple hidden>
+    <p class="status" id="status" aria-live="polite">Loading the spreadsheet reader…</p>
+    <div class="row"><button id="ex">Show the example workbooks</button></div>
+  </div>
+  <div class="panel">
+    <h2>Lab profile</h2>
+    <p class="small">What your lab knows but the cells don't say. Saved in this browser. Anything that needs you is marked in yellow, here and on the tabs.</p>
+    <div class="fld" id="f_sp"><label for="sp">Species</label><input type="text" id="sp" placeholder="e.g. Haemonchus_contortus"><p class="hint">Written into every row of the table.</p></div>
+    <div class="fld" id="f_drug"><span class="lbl">Drug in the wells</span><p class="hint" id="drughint"></p><div id="drugs"></div></div>
+    <div class="fld" id="f_iso"><label for="iso">Isolate</label><input type="text" id="iso" placeholder="names, comma separated, e.g. MHco3, ISE"><p class="hint">Only used when a tab doesn't name its isolate in cell A1. Names listed here are looked for in the file name.</p><div class="why" id="isowhy"></div></div>
+    <div class="fld" id="f_role"><label for="role">Text above a block (e.g. “Dog A”, “MOX”) names…</label>
+    <select id="role"><option value="treatment_arm">the group: an animal, isolate or its treatment</option><option value="assay_drug">the drug in the wells</option></select><div class="why" id="rolewhy"></div></div>
+    <details><summary>Profile as JSON</summary>
+      <textarea id="pjson" spellcheck="false" aria-label="Profile JSON"></textarea>
+      <div class="row"><button id="papply">Apply JSON</button><button id="pcopy">Copy</button><button id="psave" hidden>Save profile</button><button id="pload">Load file</button><input type="file" id="pfile" accept=".json" hidden></div>
+    </details>
+  </div>
+</div>
+<div class="mapcol">
+  <div class="figs" id="figs"></div>
+  <div class="map" id="map"></div>
+  <div class="legend"><span>block read</span><span class="l2">needs a look</span><span class="l3">exact copy or left out</span><span class="l4">no EHA block</span></div>
+</div>
+</div>
+</div></header>
+
+<section class="band" id="viewBand" style="border-top:1px solid var(--line)"><div class="wrap">
+<div class="vhead"><div><h2 id="vtitle" style="margin:0">Check it against the sheet</h2><p class="small" style="margin:4px 0 0">The tab as the page read it. Every cell it used is coloured; faded cells were ignored. Hover a cell to see how it was read. <b>Click a count to correct it</b>; your workbook itself is never changed.</p></div>
+<div><label for="vsel" class="small" style="margin:0 0 4px">Tab</label><select id="vsel"></select></div></div>
+<div class="key"><span><i class="r-L1"></i>L1 (hatched) count</span><span><i class="r-egg"></i>egg count</span><span><i class="r-dose"></i>dose</span><span><i class="r-label"></i>block label</span><span><i class="r-date"></i>date / isolate</span><span><i class="r-note"></i>note or problem cell</span><span><i class="r-edit"></i>corrected by you</span><span><i class="r-out"></i>left out</span><span><i class="r-ign" style="background:var(--plane)"></i>ignored</span></div>
+<div class="sheetwrap" id="sheet"><p class="small" style="padding:12px">Open a workbook to see its tabs here.</p></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<div class="cols">
+<div>
+<h2>Get the table</h2>
+<p>The table rebuilds the moment you change anything above, so what you save is always current. Upload <b>ARStat-ready</b> to ARStat: every column maps on its own. Exact copies, excluded tabs and blocks, wells with a missing count and wells repeated across tabs are left out. The full table keeps every well, with where it came from and what was changed.</p>
+<p class="readyline" id="ready" aria-live="polite"></p>
+<p class="small" id="fname"></p>
+<div class="row" id="saves">
+  <button class="primary" id="s1" disabled>Save ARStat-ready CSV</button>
+  <button id="s2" disabled>Save full table</button>
+  <button id="s3" disabled>Save report</button>
+  <button id="s4" disabled>Save corrections</button>
+  <button id="c1" disabled>Copy ARStat-ready CSV</button>
+</div>
+<p class="status" id="savemsg" aria-live="polite"></p>
+</div>
+<div>
+<h2>Changes you made</h2>
+<p class="small">Corrections to the data: edited cells, blocks left out, dates and isolates you set. They are kept in this browser, listed in the report, and can be saved and loaded again, or given to the Python version with <code>--corrections</code>.</p>
+<div id="changes"></div>
+<div class="row"><button id="cload">Load corrections</button><input type="file" id="cfile" accept=".json" hidden></div>
+</div>
+</div>
+<div class="seg" role="group" aria-label="Table view" style="margin-top:18px">
+  <button id="v1" aria-pressed="true">ARStat-ready</button><button id="v2" aria-pressed="false">Full table</button>
+</div>
+<div class="scroll"><table id="tbl"></table></div>
+<p class="small" id="tblnote"></p>
+</div></section>
+
+<footer class="band"><div class="wrap small">
+<p>Reads two layouts: <b>wide</b> (L1 | egg pairs side by side, doses down column A, several labelled blocks per tab) and <b>stacked</b> (one row per well under a concentration / egg / L1 header). Egg and L1 columns are told apart by their header text, so their order never matters. Derived columns (% hatch, normalized, SD, N) are ignored. A drug named in a block label is kept as the group, never taken as the drug in the wells unless the profile says so. Dates are read as m/d/yy.</p>
+<p>eha-import 0.2.0 · the same logic as the Python package <code>eha_import.py</code> · for <a href="https://github.com/dohalloran/ARStat">ARStat</a> · source, issues and the Python version: <a href="https://github.com/elisemckean/eha-import">github.com/elisemckean/eha-import</a> · MIT license. The examples are synthetic.</p>
+</div></footer>
+
+<script>window.__EX={wide:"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",stacked:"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"};</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const VERSION="0.2.0";
+const HATCHED=new Set(["l1","l1s","hatched","larvae","hatch"]);
+const UNHATCHED=new Set(["egg","eggs","unhatched","unhatched eggs"]);
+const CONTROL=/^(ctrl|ctl|control|vehicle|dmso)\b/i;
+const DOSE=/^\s*([0-9]*\.?[0-9]+)\s*(nm|um|µm|μm|mm|ug\/ml|µg\/ml|mg\/ml)?\s*$/i;
+const UNIT_HDR=/(?<![A-Za-z0-9_µμ])(nm|um|µm|μm|mm|ug\/ml|µg\/ml)(?![A-Za-z0-9_µμ])|\((nm|um|µm|μm|ug\/ml|µg\/ml)\)/i;
+const DRUGS={tbz:"thiabendazole",thiabendazole:"thiabendazole",ivm:"ivermectin",ivermectin:"ivermectin",mox:"moxidectin",moxidectin:"moxidectin",pyr:"pyrantel",pyrantel:"pyrantel",fbz:"fenbendazole",fenbendazole:"fenbendazole",lev:"levamisole",levamisole:"levamisole",abz:"albendazole",albendazole:"albendazole"};
+const NOTE=/repeat|redo|discard|exclude|contaminat|too long|bad|error/i;
+const DATE_TXT=/(\d{1,2})[\/.](\d{1,2})(?:-(\d{1,2}))?[\/.](\d{2,4})/;
+const DEFAULT_PROFILE={species:"unspecified",isolate_names:[],setup_date_labels:["egglution","set up","setup","plated","eggs isolated"],read_date_labels:["result","read","scored","counted"],block_label_role:"treatment_arm",assay_drug_rules:[],exclude_runs:[]};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const p2=n=>String(n).padStart(2,"0");
+
+/* An Excel date cell, kept as its calendar parts so no time zone can move it */
+class XDate{constructor(o){this.y=o.y;this.m=o.m;this.d=o.d;this.H=o.H||0;this.M=o.M||0;this.S=Math.floor(o.S||0)}
+  iso(){return `${this.y}-${p2(this.m)}-${p2(this.d)}`}toString(){return `${this.iso()} ${p2(this.H)}:${p2(this.M)}:${p2(this.S)}`}}
+const isNum=v=>typeof v==="number"&&isFinite(v);
+const norm=v=>v==null?"":String(v).replace(/ /g," ").trim().toLowerCase();
+const pyRepr=v=>v==null?"None":typeof v==="string"?`'${v}'`:String(v);
+const pyFloat=x=>Number.isInteger(x)?x.toFixed(1):String(x);
+function canonUnit(u){if(!u)return null;u=u.toLowerCase().replace(/[µμ]/g,"u");return({nm:"nM",um:"uM",mm:"mM","ug/ml":"ug/mL","mg/ml":"mg/mL"})[u]||u}
+function parseDose(v){if(isNum(v))return[v,null,v===0];const t=norm(v);if(!t)return null;if(v instanceof XDate)return null;
+  if(CONTROL.test(t))return[0,null,true];const m=t.match(DOSE);if(m){const x=parseFloat(m[1]);return[x,canonUnit(m[2]),x===0]}return null}
+const asCount=v=>isNum(v)&&v>=0&&Number.isInteger(v)?v:null;
+function findDrug(t){for(const k of(String(t).toLowerCase().match(/[a-z]+/g)||[]))if(DRUGS[k])return DRUGS[k];return null}
+const mdyIso=m=>{const y=+m[4];return `${y<100?2000+y:y}-${p2(+m[1])}-${p2(+m[2])}`};
+const colName=c=>{let s="";c++;while(c){const r=(c-1)%26;s=String.fromCharCode(65+r)+s;c=Math.floor((c-1)/26)}return s};
+const addr=(r,c)=>colName(c)+(r+1);
+const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+
+/* Read a workbook into sheets of dense grids anchored at A1, cached values only (like openpyxl data_only) */
+function readBook(buf){const wb=XLSX.read(buf,{type:"array",cellNF:true,cellDates:false,cellFormula:false});
+  return wb.SheetNames.map(name=>{const ws=wb.Sheets[name];const grid=[];if(ws["!ref"]){const R=XLSX.utils.decode_range(ws["!ref"]);
+    for(let r=0;r<=R.e.r;r++){const row=[];for(let c=0;c<=R.e.c;c++){const cell=ws[XLSX.utils.encode_cell({r,c})];let v=null;
+      if(cell&&cell.t!=="z"&&cell.v!==undefined&&cell.v!==""){v=cell.v;if(cell.t==="n"&&cell.z&&XLSX.SSF.is_date(cell.z)){const o=XLSX.SSF.parse_date_code(cell.v);v=new XDate(o)}else if(cell.t==="b")v=cell.v}
+      row.push(v)}grid.push(row)}}
+    return{title:name,grid,nrow:grid.length,ncol:grid.reduce((a,r)=>Math.max(a,r.length),0),get(r,c){return r>=0&&r<this.nrow&&c>=0&&c<this.grid[r].length?this.grid[r][c]:null}}})}
+
+function sheetMeta(sh,P){const m={isolate:null,setup:null,read:null,notes:[],at:{}};
+  for(let r=0;r<Math.min(4,sh.nrow);r++)for(let c=0;c<Math.min(6,sh.ncol);c++){const v=sh.get(r,c),t=norm(v);if(!t)continue;
+    if(P.setup_date_labels.some(k=>t.startsWith(k))){m.setup=String(v).trim();m.at.setup=[r,c]}
+    else if(P.read_date_labels.some(k=>t.startsWith(k))){m.read=String(v).trim();m.at.read=[r,c]}
+    else if(r===0&&c===0&&t.length<=12&&!DATE_TXT.test(t)){m.isolate=String(v).trim();m.at.isolate=[r,c]}
+    else{m.notes.push(String(v).trim());(m.at.notes=m.at.notes||[]).push([r,c,String(v).trim()])}}return m}
+
+function wideBlocks(sh){const out=[];for(let r=0;r<sh.nrow;r++){const pairs=[];let c=1;
+  while(c+1<sh.ncol){const a=norm(sh.get(r,c)),b=norm(sh.get(r,c+1));
+    if(HATCHED.has(a)&&UNHATCHED.has(b)){pairs.push([c,c,c+1]);c+=2}else if(UNHATCHED.has(a)&&HATCHED.has(b)){pairs.push([c,c+1,c]);c+=2}else{if(pairs.length)break;c++}}
+  if(pairs.length<2)continue;
+  const reps=pairs.map(([c0],i)=>{const v=sh.get(r-1,c0);return isNum(v)&&Number.isInteger(v)?v:i+1});
+  let label=null,labelAt=null;for(let up=r-1;up>Math.max(r-5,-1);up--){const t=norm(sh.get(up,0));if(t&&!["treatment","replicate","dose","concentration"].includes(t)){label=String(sh.get(up,0)).trim();labelAt=[up,0];break}}
+  if(label&&DATE_TXT.test(label)){label=null;labelAt=null}
+  const marks=[];if(labelAt)marks.push([...labelAt,"label"]);
+  pairs.forEach(([c0,hc,uc])=>{marks.push([r,hc,"hdrL1"],[r,uc,"hdrEgg"]);if(isNum(sh.get(r-1,c0)))marks.push([r-1,c0,"rep"])});
+  const wells=[];let rr=r+1;
+  while(rr<sh.nrow){const d=parseDose(sh.get(rr,0));if(!d)break;const[dose,unit,ctrl]=d;marks.push([rr,0,"dose"]);
+    pairs.forEach(([,hc,uc],i)=>{const hv=sh.get(rr,hc),uv=sh.get(rr,uc);if(hv==null&&uv==null)return;const h=asCount(hv),u=asCount(uv),flags=[];
+      marks.push([rr,hc,h==null?"bad":"L1"],[rr,uc,u==null?"bad":"egg"]);
+      if(h==null||u==null)flags.push(`missing/non-count cell (${addr(rr,hc)}=${pyRepr(hv)}, ${addr(rr,uc)}=${pyRepr(uv)})`);
+      wells.push({dose,unit,is_control:ctrl,dose_label:String(sh.get(rr,0)).trim(),replicate:reps[i],L1:h,eggs:u,source_cells:`${addr(rr,hc)}:${addr(rr,uc)}`,flags})});rr++}
+  if(wells.length)out.push({layout:"wide",header_row:r,label,wells,unit_hint:null,date:null,drug_in_header:null,marks})}return out}
+
+function stackedBlocks(sh){const out=[];for(let r=0;r<sh.nrow;r++){const row=[];for(let c=0;c<sh.ncol;c++)row.push(norm(sh.get(r,c)));
+  const dc=row.findIndex(t=>t.startsWith("conc")||t.startsWith("dose")),hc=row.findIndex(t=>HATCHED.has(t)),uc=row.findIndex(t=>UNHATCHED.has(t));
+  if(dc<0||hc<0||uc<0)continue;const hdr=String(sh.get(r,dc));const um=hdr.match(UNIT_HDR);const unitHint=um?canonUnit(um[1]||um[2]):null;
+  const tc=row.findIndex(t=>t==="total");let date=null;const marks=[[r,dc,"hdrDose"],[r,hc,"hdrL1"],[r,uc,"hdrEgg"]];if(tc>=0)marks.push([r,tc,"hdrTotal"]);
+  for(const up of[r-1,r-2]){const v=sh.get(up,dc);if(v instanceof XDate){date=v.iso();marks.push([up,dc,"date"]);break}}
+  const wells=[];let cur=null,rep=0,rr=r+1;
+  while(rr<sh.nrow){const dv=sh.get(rr,dc),hv=sh.get(rr,hc),uv=sh.get(rr,uc);if(dv==null&&hv==null&&uv==null)break;
+    if(dv!=null){const d=parseDose(dv);if(!d)break;cur=d;rep=0;marks.push([rr,dc,"dose"])}if(!cur)break;rep++;
+    const h=asCount(hv),u=asCount(uv),flags=[];marks.push([rr,hc,h==null?"bad":"L1"],[rr,uc,u==null?"bad":"egg"]);
+    if(h==null||u==null)flags.push(`missing/non-count cell (${addr(rr,hc)}=${pyRepr(hv)}, ${addr(rr,uc)}=${pyRepr(uv)})`);
+    if(tc>=0&&h!=null&&u!=null){const tv=sh.get(rr,tc);if(isNum(tv)&&tv!==h+u){flags.push(`total column ${addr(rr,tc)}=${tv} != egg+L1=${h+u}`);marks.push([rr,tc,"bad"])}}
+    wells.push({dose:cur[0],unit:cur[1],is_control:cur[2],dose_label:dv!=null?String(dv).trim():null,replicate:rep,L1:h,eggs:u,source_cells:`${addr(rr,hc)}:${addr(rr,uc)}`,flags});rr++}
+  if(wells.length)out.push({layout:"stacked",header_row:r,label:null,wells,unit_hint:unitHint,date,drug_in_header:findDrug(hdr),marks})}return out}
+
+/* Cell edits from a corrections file, applied to a copy of the grid (the original stays untouched) */
+function cellRC(a){const m=a.match(/^([A-Z]+)(\d+)$/);let c=0;for(const ch of m[1])c=c*26+(ch.charCodeAt(0)-64);return[+m[2]-1,c-1]}
+function applyEdits(bk,edits){const edited=new Map();const sheets=bk.sheets.map(sh=>{const mine=edits.filter(e=>e.sheet===sh.title);if(!mine.length)return sh;
+  const grid=sh.grid.map(r=>r.slice());let ncol=sh.ncol;
+  for(const e of mine){const[r,c]=cellRC(e.cell);while(grid.length<=r)grid.push([]);while(grid[r].length<=c)grid[r].push(null);const was=grid[r][c],nv=e.value==null?null:e.value;grid[r][c]=nv;ncol=Math.max(ncol,c+1);
+    edited.set(sh.title+"\u0001"+e.cell,{text:`edited ${e.cell}: ${pyRepr(was)} -> ${pyRepr(nv)}`,was})}
+  return{...sh,grid,nrow:grid.length,ncol}});return{sheets,edited}}
+
+/* The importer: same order of decisions as eha_import.run() */
+function run(books,profile,drugArg,corrections){const P={...DEFAULT_PROFILE,...(profile||{})};const C={cell_edits:[],exclude_blocks:[],timepoints:[],isolates:[],...(corrections||{})};
+  const rows=[],decisions=new Map(),map=[],issues=[];
+  const issue=(kind,file,sheet,detail,extra)=>issues.push({kind,file,sheet,detail,...(extra||{})});
+  const mark=(tab,r,c,role)=>{const k=addr(r,c),old=tab.marks.get(k);if(!old||role==="bad")tab.marks.set(k,role)};
+  const decide=(q,w,d)=>{if(!decisions.has(q))decisions.set(q,new Map());const m=decisions.get(q);if(!m.has(w))m.set(w,new Set());m.get(w).add(d||"")};
+  const seen=new Map(),wellIx=new Map();
+  for(const bk0 of books){const fname=bk0.name,stem=fname.replace(/\.[^.]+$/,"");const fm={file:fname,tabs:[]};map.push(fm);
+    const{sheets,edited}=applyEdits(bk0,C.cell_edits.filter(e=>e.file===fname));
+    for(const[k,v]of edited){decide("Cells edited by a correction",`${fname} › ${k.split("\u0001")[0]}`,v.text)}
+    for(const sh of sheets){const key=`${fname} › ${sh.title}`;const ex=P.exclude_runs.find(e=>e.file===fname&&e.sheet===sh.title);const excl=ex?ex.reason||"excluded":null;
+      if(excl)decide("Runs excluded by the lab profile (kept in the full table, dropped from ARStat-ready)",key,excl);
+      const meta=sheetMeta(sh,P);const blocks=[...wideBlocks(sh),...stackedBlocks(sh)];
+      const tab={name:sh.title,excl,blocks:[],marks:new Map(),sheet:sh,file:fname,edited:new Map([...edited].filter(([k])=>k.startsWith(sh.title+"\u0001")).map(([k,v])=>[k.split("\u0001")[1],v]))};fm.tabs.push(tab);
+      if(!blocks.length)continue;
+      if(meta.at.setup)mark(tab,...meta.at.setup,"date");if(meta.at.read)mark(tab,...meta.at.read,"date");if(meta.at.isolate)mark(tab,...meta.at.isolate,"isolate");
+      for(const[nr,nc,nt]of meta.at.notes||[])if(NOTE.test(nt)||findDrug(nt))mark(tab,nr,nc,"note");
+      for(const b of blocks)for(const[mr,mc,role]of b.marks)mark(tab,mr,mc,role);
+      const labels=new Set(blocks.filter(b=>b.label).map(b=>norm(b.label)));
+      for(const b of blocks){const bkey=`${b.layout}@${addr(b.header_row,0)}`;const bid=`${stem}::${sh.title}::${bkey}`;
+        const eb=C.exclude_blocks.find(e=>e.file===fname&&e.sheet===sh.title&&e.block===bkey);const exclB=eb?eb.reason||"left out":null;
+        if(exclB)decide("Blocks left out by a correction",key,`${bkey} (${b.label||"block"}): ${exclB}`);
+        const fp=b.wells.map(w=>`${w.dose}:${w.replicate}:${w.L1}:${w.eggs}`).join("|");const dup=seen.get(fp)||null;if(!dup)seen.set(fp,bid);
+        let arm=b.label,armNote=null;if(arm&&arm.includes(" - ")&&NOTE.test(arm.split(" - ").slice(1).join(" - "))){armNote=arm;arm=arm.split(" - ")[0].trim()}
+        const head=arm?arm.split(" - ")[0]:"",tail=arm&&arm.includes(" - ")?arm.slice(arm.indexOf(" - ")+3):"";
+        const labelDrug=arm?findDrug(head):null;let later=null;if(arm){const mt=tail.match(/treated\s+w(?:ith|\/)?\s+([a-z]+)/i);later=mt?DRUGS[mt[1].toLowerCase()]||null:null}
+        let drug=b.drug_in_header,src="read from block header";
+        if(!drug){drug=findDrug(meta.notes.filter(n=>!labels.has(norm(n))).join(" "));src="read from sheet note"}
+        if(!drug&&P.block_label_role==="assay_drug"&&labelDrug){drug=labelDrug;src="read from block label (profile: labels are the assay drug)"}
+        if(!drug){const hay=`${fname} ${sh.title} ${b.label||""}`;for(const rule of P.assay_drug_rules){if(rule.match&&new RegExp(`(?<![a-z])${reEsc(rule.match)}(?![a-z])`,"i").test(hay)){drug=rule.assay_drug;src=`lab profile rule '${rule.match}'`;break}}}
+        if(!drug&&drugArg){drug=drugArg;src="USER-SUPPLIED (default drug)"}
+        if(!drug){drug="UNSPECIFIED";src="NOT FOUND"}
+        let iso=meta.isolate,isoSrc="sheet header";const isoFix=(C.isolates.find(e=>e.file===fname)||{}).isolate;
+        if(!iso&&isoFix){iso=isoFix;isoSrc="set by correction"}
+        let isoGuess=null;
+        if(!iso){const tok=P.isolate_names.find(t=>new RegExp(`(?<![a-z])${reEsc(t)}(?![a-z])`,"i").test(stem));if(tok){iso=tok;isoSrc="GUESSED from file name";isoGuess=tok}else{iso="UNSPECIFIED";isoSrc="NOT FOUND"}}
+        let date=b.date;if(!date&&meta.setup){const m=meta.setup.match(DATE_TXT);date=m?mdyIso(m):null}
+        let mismatch=null,tabIso=null;const tm=sh.title.match(/^(\d{1,2})\.(\d{1,2}|--)\.(\d{2})/);
+        if(tm&&date&&tm[2]!=="--"){tabIso=`20${tm[3]}-${p2(+tm[1])}-${p2(+tm[2])}`;const ok=new Set([date]);const m2=(meta.read||"").match(DATE_TXT);
+          if(m2){const yy=+m2[4]<100?2000+ +m2[4]:+m2[4];const d2=+m2[2],d2e=m2[3]?+m2[3]:d2;for(let dd=d2;dd<=d2e;dd++)ok.add(`${yy}-${p2(+m2[1])}-${p2(dd)}`)}
+          if(!ok.has(tabIso))mismatch=`tab name says ${tabIso}; dates in the sheet say ${[...ok].sort().join(", ")}`}
+        let tp=date||sh.title;const tpFix=C.timepoints.find(e=>e.file===fname&&e.sheet===sh.title);
+        if(tpFix){tp=tpFix.date;decide("Time points set by a correction",key,`${tpFix.date} (${tpFix.reason||"chosen by user"})`)}
+        const group=[iso,arm,tp].filter(Boolean).join(" | ");
+        const units=new Set(b.wells.map(w=>w.unit).filter(Boolean));if(b.unit_hint)units.add(b.unit_hint);
+        const unit=units.size===1?[...units][0]:units.size?"MIXED:"+[...units].sort().join(","):"UNSPECIFIED";
+        const sheetNotes=meta.notes.filter(n=>!labels.has(norm(n))&&NOTE.test(n)),blockNote=armNote&&NOTE.test(armNote)?armNote:null;  /* a block's own label belongs to that block only */
+        const notes=[...sheetNotes,...(blockNote?[blockNote]:[])];
+        let nFlag=0,overlap=0;const hasCtrl=b.wells.some(w=>w.is_control);
+        for(const w of b.wells){const flags=[...w.flags];for(const a of w.source_cells.split(":")){const ed=tab.edited.get(a);if(ed)flags.push(ed.text)}
+          if(!hasCtrl)flags.push("block has no zero-dose/vehicle control");if(notes.length)flags.push("bench note: "+notes.join("; "));if(dup)flags.push(`EXACT DUPLICATE of ${dup}`);
+          const k=JSON.stringify([iso,arm,w.dose,w.replicate,w.L1,w.eggs]);if(!dup&&wellIx.has(k)&&wellIx.get(k)!==bid)overlap++;if(!wellIx.has(k))wellIx.set(k,bid);if(flags.length)nFlag++;
+          rows.push({experiment_id:`${stem}::${sh.title}`,assay:"egg_hatch",species:P.species,group,source_isolate:iso,arm,arm_drug:P.block_label_role!=="assay_drug"?labelDrug:null,arm_then_drug:later,timepoint:tp,drug,dose:w.dose,unit,replicate:w.replicate,eggs:w.eggs,L1:w.L1,is_control:w.is_control,dose_label:w.dose_label,layout:b.layout,source_file:fname,source_sheet:sh.title,source_cells:w.source_cells,duplicate_of:dup||"",excluded:excl||exclB||"",flags:flags.join(" || ")})}
+        if(overlap<Math.max(5,Math.floor(b.wells.length/3)))overlap=0;
+        tab.blocks.push({cells:b.marks.filter(m=>m[2]==="L1"||m[2]==="egg"||m[2]==="bad").map(m=>addr(m[0],m[1])),dupOf:dup?dup.split("::")[1]:null,key:bkey,label:b.label||tp,layout:b.layout,n:b.wells.length,doses:new Set(b.wells.map(w=>w.dose)).size,reps:new Set(b.wells.map(w=>w.replicate)).size,dup:!!dup,excl:exclB,flagged:nFlag>0||overlap>0||!!mismatch,drug,src});
+        const ctx={block:bkey,blockLabel:b.label||tp,blockExcl:!!exclB,blockDup:!!dup};
+        if(src.startsWith("lab profile")){decide("Assay drug set by a lab-profile rule (confirmed convention)",key,`${src} → ${drug}`);issue("drug_rule",fname,sh.title,drug,{rule:src,...ctx})}
+        if(src.startsWith("USER")||src.startsWith("NOT")){decide("Assay drug not written in the sheet",key,`${src.toLowerCase()} → ${drug}`);issue("drug_missing",fname,sh.title,drug,ctx)}
+        if((labelDrug||later)&&P.block_label_role!=="assay_drug"){decide("Block label names a drug — read as the treatment arm, NOT the assay drug (change in the profile if that is wrong)",key,b.label);issue("label_drug",fname,sh.title,b.label,ctx)}
+        if(isoSrc!=="sheet header"&&isoSrc!=="set by correction"){decide("Isolate not written in the sheet",key,`${isoSrc.toLowerCase()} → ${iso}`);issue("isolate",fname,sh.title,iso,{guess:isoGuess,...ctx})}
+        if(mismatch){decide("Tab name date disagrees with the dates written in the sheet",key,mismatch);issue("tab_date",fname,sh.title,mismatch,{sheetDate:date,tabDate:tabIso,fixed:!!tpFix,...ctx})}
+        if(dup){decide("Exact duplicate blocks (the copy is dropped from ARStat-ready)",key,`copy of ${dup.split("::")[1]}`);issue("dup",fname,sh.title,`“${b.label||"block"}” is an exact copy of tab “${dup.split("::")[1]}”: left out automatically.`,ctx)}
+        if(overlap){decide("Blocks repeating another block's wells (working copy? merged sheet?)",key,`${overlap} of ${b.wells.length} wells identical to an earlier block`);issue("overlap",fname,sh.title,`${overlap} of ${b.wells.length} wells in “${b.label||"this block"}” are identical to an earlier tab: a working copy or a merged sheet? Repeated wells are counted once.`,ctx)}
+        if(notes.length)decide("Bench notes that may mean exclude",key,[...new Set(notes)].sort().join("; "));
+        if(sheetNotes.length)issue("note",fname,sh.title,[...new Set(sheetNotes)].sort().join("; "),ctx);
+        if(blockNote)issue("bnote",fname,sh.title,blockNote,ctx);
+        if(unit.startsWith("MIXED")||unit.startsWith("UNSPEC")){decide("Dose unit unclear",key,unit);issue("unit",fname,sh.title,unit,ctx)}
+        for(const w of b.wells)if(w.flags.length)issue("cell",fname,sh.title,w.flags.join("; "),{cells:w.source_cells,dose:w.dose,rep:w.replicate,...ctx})}}}
+  let ready=rows.filter(r=>r.duplicate_of===""&&r.excluded===""&&r.eggs!=null&&r.L1!=null);
+  const last=new Map();ready.forEach((r,i)=>last.set(JSON.stringify([r.group,r.drug,r.dose,r.replicate,r.eggs,r.L1]),i));
+  ready=ready.filter((r,i)=>last.get(JSON.stringify([r.group,r.drug,r.dose,r.replicate,r.eggs,r.L1]))===i);
+  return{rows,ready,decisions,map,issues}}
+
+/* CSV like pandas.to_csv(index=False) */
+const RCOLS=["experiment_id","assay","species","group","drug","dose","unit","replicate","eggs","L1"];
+const TCOLS=["experiment_id","assay","species","group","source_isolate","arm","arm_drug","arm_then_drug","timepoint","drug","dose","unit","replicate","eggs","L1","is_control","dose_label","layout","source_file","source_sheet","source_cells","duplicate_of","excluded","flags"];
+function cell(k,v){if(v==null)return"";if(k==="dose")return pyFloat(v);if(typeof v==="boolean")return v?"True":"False";const s=String(v);return/[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
+const toCsv=(rows,cols)=>cols.join(",")+"\n"+rows.map(r=>cols.map(k=>cell(k,r[k])).join(",")).join("\n")+(rows.length?"\n":"");
+function report(res,names){const L=["# EHA import mapping report","",`eha-import ${VERSION} (web)  `,`Files: ${names.join(", ")}  `,`Wells found: **${res.rows.length}**, ARStat-ready: **${res.ready.length}**.`,"","## Needs a person to decide",""];
+  for(const[q,w]of res.decisions){L.push(`**${q}**`);for(const[k,s]of w)L.push(`- ${k}: ${[...s].filter(Boolean).sort().join("; ")}`);L.push("")}
+  if(!res.decisions.size)L.push("nothing","");L.push("## Cell-level problems","");const cp=res.rows.filter(r=>/missing|total column/.test(r.flags));
+  L.push(...(cp.length?cp.map(r=>`- ${r.source_sheet} ${r.source_cells} (dose ${r.dose}, rep ${r.replicate}): ${r.flags}`):["- none"]));return L.join("\n")+"\n"}
+
+/* ---------- page state ---------- */
+let books=[],last=null,view="ready",hitCell="",editCell="";
+const LS=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
+const SS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let profile=LS("eha-import-profile",{...DEFAULT_PROFILE});
+let corr={cell_edits:[],exclude_blocks:[],timepoints:[],isolates:[],...LS("eha-import-corrections",{})};
+let oks=new Set(LS("eha-import-ok",[]));
+const storeProfile=()=>SS("eha-import-profile",profile),storeCorr=()=>SS("eha-import-corrections",corr),storeOk=()=>SS("eha-import-ok",[...oks]);
+const BLOCKKINDS=["cell","overlap","bnote"];
+const okKey=i=>[i.kind,i.file,i.sheet,BLOCKKINDS.includes(i.kind)?i.block||"":"",i.detail].join("|");  /* tab-level questions are asked once per tab */
+const stemOf=f=>f.replace(/\.[^.]+$/,"");
+const TABKINDS=["tab_date","note","bnote","overlap","unit","cell","dup"],NEEDS=new Set(["drug_missing","isolate","label_drug","tab_date","note","bnote","overlap","unit","cell"]);
+function uniq(list){const m=new Map();for(const i of list)m.set(okKey(i),i);return[...m.values()]}
+function plainCell(d){const out=[],hits=[];let total=false;
+  for(const part of d.split("; ")){let m=part.match(/missing\/non-count cell \(([A-Z]+\d+)=(.*?), ([A-Z]+\d+)=(.*?)\)$/);
+    if(m){const bad=[[m[1],m[2],"L1"],[m[3],m[4],"egg"]].filter(([,v])=>!/^\d+$/.test(v));for(const[a,v,w]of bad){hits.push(a);out.push(`${a} ${v==="None"?"is blank":`holds ${v}, not a count`}: the ${w} count for this well is missing, so the well is left out.`)}continue}
+    m=part.match(/total column ([A-Z]+\d+)=(.*?) != egg\+L1=(.*)$/);if(m){total=true;hits.push(m[1]);out.push(`${m[1]} says the total is ${m[2]}, but egg + L1 = ${m[3]}. One of the counts may be mistyped.`);continue}
+    out.push(part)}return{text:out.join(" "),hit:hits[0]||"",total}}
+
+/* status of an issue: muted (its tab/block is left out), done (answered), or open */
+function tabOf(r,f,t){return r.map.flatMap(m=>m.tabs).find(x=>x.file===f&&x.name===t)}
+function state(r,i){const t=tabOf(r,i.file,i.sheet);if((t&&t.excl)||i.blockExcl||(i.blockDup&&i.kind!=="dup"))return"muted";if(i.kind==="dup"||i.kind==="drug_rule")return"info";if(oks.has(okKey(i))||(i.kind==="tab_date"&&i.fixed))return"done";return"open"}
+
+/* ---------- profile panel ---------- */
+function profileToForm(){$("sp").value=profile.species&&profile.species!=="unspecified"?profile.species:"";$("iso").value=(profile.isolate_names||[]).join(", ");$("role").value=profile.block_label_role||"treatment_arm";$("pjson").value=JSON.stringify(profile,null,2)}
+function formToProfile(){profile={...profile,species:$("sp").value.trim()||"unspecified",isolate_names:$("iso").value.split(",").map(x=>x.trim()).filter(Boolean),block_label_role:$("role").value};storeProfile();$("pjson").value=JSON.stringify(profile,null,2)}
+function setFileDrug(file,drug){const stem=stemOf(file);let rules=(profile.assay_drug_rules||[]).filter(x=>x.match!==stem);if(drug)rules=[...rules,{match:stem,assay_drug:drug}];profile={...profile,assay_drug_rules:rules};storeProfile();profileToForm();render()}
+function renderProfile(r){const live=k=>uniq(r.issues.filter(i=>i.kind===k&&state(r,i)!=="muted"));
+  const miss=live("drug_missing"),ruled=live("drug_rule");const perFile=new Set((profile.assay_drug_rules||[]).map(x=>x.match));
+  const files=[...new Set([...miss.map(i=>i.file),...ruled.filter(i=>perFile.has(stemOf(i.file))&&i.rule===`lab profile rule '${stemOf(i.file)}'`).map(i=>i.file)])];
+  const stems=new Set(r.map.map(f=>stemOf(f.file)));const general=(profile.assay_drug_rules||[]).filter(x=>!stems.has(x.match));
+  $("f_drug").classList.toggle("need",miss.length>0);
+  $("drughint").textContent=miss.length?"Some tabs never say which drug was in the wells. Tell the page once per file; it's remembered for files with that name.":files.length||general.length?"These came from your earlier answers. Change one to correct it.":"Only needed when a workbook never says which drug was used. Every block read so far names its drug.";
+  $("drugs").innerHTML=files.map(f=>{const mt=new Set(miss.filter(i=>i.file===f).map(i=>i.sheet)).size,rl=(profile.assay_drug_rules||[]).find(x=>x.match===stemOf(f)),tabs=new Set([...miss,...ruled].filter(i=>i.file===f).map(i=>i.sheet)).size;
+    return `<div class="drow"><div><b>${esc(f)}</b><span>${mt?`${mt} of its tabs don't say`:`${tabs} tab${tabs>1?"s":""} use your answer`}</span></div><input type="text" aria-label="Drug in the wells for ${esc(f)}" data-file="${esc(f)}" value="${esc(rl?rl.assay_drug:"")}" placeholder="e.g. thiabendazole"></div>`}).join("")+
+    general.map((g,gi)=>`<div class="drow"><div><b>Any file or tab named “…${esc(g.match)}…”</b><span>saved rule</span></div><div class="row"><input type="text" aria-label="Drug for rule ${esc(g.match)}" data-rule="${gi}" value="${esc(g.assay_drug)}" style="flex:1"><button class="ok" data-delrule="${gi}" style="margin:0">Remove</button></div></div>`).join("");
+  /* isolate: one row per file that doesn't name it, prefilled with the guess */
+  const iso=live("isolate").filter(i=>state(r,i)==="open");const isoFiles=[...new Set([...iso.map(i=>i.file),...corr.isolates.map(e=>e.file).filter(f=>stems.has(stemOf(f)))])];
+  $("f_iso").classList.toggle("need",iso.length>0);
+  $("isowhy").innerHTML=isoFiles.map(f=>{const i=iso.find(x=>x.file===f),fix=corr.isolates.find(e=>e.file===f);
+    return `<div class="irow"><span>${esc(f)} <span class="small">${fix?"set by you":i&&i.guess?`doesn't name its isolate; guessed from the file name`:"doesn't name its isolate"}</span></span><input type="text" aria-label="Isolate for ${esc(f)}" data-isofile="${esc(f)}" value="${esc(fix?fix.isolate:i&&i.guess?i.guess:"")}" placeholder="isolate"></div>${i&&i.guess&&!fix?`<div class="acts"><button class="ok" data-act="iso-ok" data-file="${esc(f)}" data-val="${esc(i.guess)}">${esc(i.guess)} is right</button></div>`:""}`}).join("");
+  /* block labels */
+  const lab=live("label_drug").filter(i=>state(r,i)==="open");const ex=[...new Set(lab.map(i=>i.detail))].slice(0,3);
+  $("f_role").classList.toggle("need",lab.length>0);
+  $("rolewhy").innerHTML=lab.length?`<p class="hint" style="color:var(--ink)">Labels such as ${ex.map(x=>`“${esc(x)}”`).join(", ")} name a drug. Is that the group the eggs came from, or the drug in the wells?</p><div class="acts"><button class="ok" data-okkind="label_drug">The group (keep as is)</button><button class="ok" data-act="role-drug">The drug in the wells</button></div>`:""}
+
+/* ---------- workbook map ---------- */
+function issueHtml(r,i,f,t){const st=state(r,i),k=okKey(i);if(st==="muted")return"";const pc=i.kind==="cell"?plainCell(i.detail):null;
+  const D=`data-file="${esc(f)}" data-tab="${esc(t)}"`;let txt,acts="";
+  if(i.kind==="cell"){txt=pc.text;acts=pc.total?`<button class="ok" data-act="edit" ${D} data-cell="${esc(pc.hit)}">Correct a count</button><button class="ok" data-ok="${esc(k)}">Counts are right</button>`
+      :`<button class="ok" data-act="edit" ${D} data-cell="${esc(pc.hit)}">Enter the count</button><button class="ok" data-ok="${esc(k)}">Leave the well out</button><button class="ok" data-act="block" ${D} data-block="${esc(i.block)}">Leave out “${esc(i.blockLabel)}”</button>`}
+  else if(i.kind==="tab_date"){txt=i.fixed?`Time point set to ${i.sheetDate===undefined?"":""}${esc2(corr.timepoints.find(e=>e.file===f&&e.sheet===t)?.date)} (the tab name's date).`:`The tab name says ${i.tabDate}, but the sheet says ${i.sheetDate}. Which is right?`;
+    acts=i.fixed?`<button class="ok" data-act="untp" ${D}>Use the sheet's date again</button>`:`<button class="ok" data-ok="${esc(k)}">The sheet: ${esc(i.sheetDate)}</button><button class="ok" data-act="tp" ${D} data-date="${esc(i.tabDate)}">The tab name: ${esc(i.tabDate)}</button>`}
+  else if(i.kind==="note"){txt=`Bench note for the whole tab: “${i.detail}”. Should this run count?`;acts=`<button class="ok" data-act="extab" ${D} data-reason="${esc(i.detail)}">Leave out the tab</button><button class="ok" data-ok="${esc(k)}">Keep the tab</button>`}
+  else if(i.kind==="bnote"){const short=i.detail.split(" - ")[0];txt=`Bench note on “${short}”: “${i.detail.slice(short.length+3)||i.detail}”. Should this block count? The other blocks on this tab are not affected.`;acts=`<button class="ok" data-act="block" ${D} data-block="${esc(i.block)}">Leave out “${esc(short)}”</button><button class="ok" data-ok="${esc(k)}">Keep it</button>`}
+  else if(i.kind==="overlap"){txt=i.detail;acts=`<button class="ok" data-ok="${esc(k)}">Count repeats once</button><button class="ok" data-act="extab" ${D} data-reason="repeats wells of an earlier tab">Exclude this tab</button>`}
+  else if(i.kind==="unit"){txt=`Dose unit unclear: ${i.detail}.`;acts=`<button class="ok" data-ok="${esc(k)}">Keep as is</button><button class="ok" data-act="extab" ${D} data-reason="dose unit unclear">Exclude this tab</button>`}
+  else txt=i.detail;
+  if(i.kind==="cell"&&pc.hit)acts+=`<button class="ok" data-view="${esc(f)}" data-tab="${esc(t)}" data-hit="${esc(pc.hit)}">Show in sheet</button>`;
+  if(st==="done")return `<div class="iss info">✓ ${esc(txt)} <button class="ok" data-unok="${esc(k)}">Undo</button></div>`;
+  if(st==="info")return `<div class="iss info">${esc(txt)}</div>`;
+  return `<div class="iss">${esc(txt)}<div class="acts">${acts}</div></div>`}
+const esc2=v=>v==null?"":String(v);
+let loOpen=new Set();  /* tabs whose "Leave something out" box is ticked (display only) */
+function renderMap(r){$("map").innerHTML=r.map.map(f=>`<div class="file"><h3>${esc(f.file)}</h3><div class="tabs">${f.tabs.map(t=>{const D=`data-file="${esc(f.file)}" data-tab="${esc(t.name)}"`,tk=f.file+"\u0001"+t.name;
+  const view=`<button class="x" data-view="${esc(f.file)}" data-tab="${esc(t.name)}">View sheet</button>`;
+  if(!t.blocks.length)return `<div class="tab skip"><span class="nm">${esc(t.name)}</span><i class="small">no EHA block</i><div class="row">${view}</div></div>`;
+  const tabIss=uniq(r.issues.filter(i=>i.file===f.file&&i.sheet===t.name&&TABKINDS.includes(i.kind)));
+  const live=tabIss.filter(i=>i.kind!=="dup"&&!(i.blockDup)),openI=live.filter(i=>state(r,i)==="open");
+  const blockOpen=b=>openI.some(i=>BLOCKKINDS.includes(i.kind)&&i.block===b.key);
+  const tabOpen=openI.some(i=>!BLOCKKINDS.includes(i.kind));
+  const allDup=t.blocks.every(b=>b.dup);
+  const blocks=t.blocks.map(b=>`<div class="blk${b.dup?" dup":""}${b.excl?" out":""}${!t.excl&&!b.dup&&!b.excl&&blockOpen(b)?" flag":""}">${esc(b.label)}<br><i>${b.n} wells · ${b.doses} doses × ${b.reps} reps${b.dup?` · copy of “${esc(b.dupOf)}”${tabOf(r,f.file,b.dupOf)&&tabOf(r,f.file,b.dupOf).excl?", which you left out":""}`:""}${b.excl?" · left out":""}</i></div>`).join("");
+  /* a tab that is entirely an exact copy of another: one plain line, decisions live on the original */
+  if(allDup&&!t.excl){const srcs=[...new Set(t.blocks.map(b=>b.dupOf))],srcOut=srcs.some(n=>tabOf(r,f.file,n)&&tabOf(r,f.file,n).excl);
+    return `<div class="tab excl"><span class="nm">${esc(t.name)}</span><div class="iss info">This whole tab is an exact copy of ${srcs.map(n=>`“${esc(n)}”`).join(" and ")} (${t.blocks.length} block${t.blocks.length>1?"s":""}, same counts). ${srcOut?"You left that tab out, so this data is out too.":"Its wells are counted once, from that tab. Make any choices there; they apply to this data too."}</div><div class="row">${view}</div></div>`}
+  if(t.excl)return `<div class="tab excl"><span class="nm">${esc(t.name)}</span><div class="blocks">${blocks}</div><div class="iss info">Left out of the table. Its warnings are set aside.</div><input type="text" aria-label="Reason for leaving out ${esc(t.name)}" data-why="${esc(f.file)}" data-tab="${esc(t.name)}" value="${esc(t.excl==="excluded"?"":t.excl)}" placeholder="reason"><div class="row">${view}<button class="x" data-act="extab" ${D}>Include tab</button></div></div>`;
+  const iss=tabIss.map(i=>issueHtml(r,i,f.file,t.name)).join("");
+  /* leave-out choices: only where the parse threw a warning, or something is already left out */
+  /* tabs with warnings get "Leave something out"; clean tabs get a quieter version for e.g. superseded runs */
+  const anyOut=t.blocks.some(b=>b.excl),warned=live.length>0||anyOut,offer=!allDup,opened=anyOut||loOpen.has(tk);
+  const lo=offer?`<div class="lo${warned?"":" quiet"}"><label><input type="checkbox" data-lo="${esc(tk)}"${opened?" checked":""}${anyOut?" disabled":""}> ${warned?"Leave something out":"Leave out (e.g. a superseded run)"}</label>${opened?`<div class="sub">
+      <label><input type="checkbox" data-act="extab" ${D}> The whole tab</label>
+      ${t.blocks.filter(b=>!b.dup).map(b=>`<label><input type="checkbox" data-act="block" ${D} data-block="${esc(b.key)}"${b.excl?" checked":""}> ${esc(b.label)}</label>`).join("")}</div>`:""}</div>`:"";
+  return `<div class="tab${tabOpen?" flagtab":""}"><span class="nm">${esc(t.name)}</span><div class="blocks">${blocks}</div>${iss}${lo}<div class="row">${view}</div></div>`}).join("")}</div></div>`).join("")}
+
+/* ---------- changes list ---------- */
+function changeList(){const L=[];
+  (profile.exclude_runs||[]).forEach((e,i)=>L.push([`Tab left out: ${e.file} › ${e.sheet}${e.reason&&e.reason!=="excluded"?` (${e.reason})`:""}`,`ex|${i}`]));
+  corr.exclude_blocks.forEach((e,i)=>L.push([`Block left out: ${e.file} › ${e.sheet} › ${e.label||e.block}`,`bl|${i}`]));
+  corr.cell_edits.forEach((e,i)=>L.push([`Cell ${e.cell} in ${e.file} › ${e.sheet}: ${e.was==null?"blank":e.was} → ${e.value==null?"blank":e.value}`,`ce|${i}`]));
+  corr.timepoints.forEach((e,i)=>L.push([`Time point for ${e.file} › ${e.sheet}: ${e.date}`,`tp|${i}`]));
+  corr.isolates.forEach((e,i)=>L.push([`Isolate for ${e.file}: ${e.isolate}`,`is|${i}`]));return L}
+function renderChanges(){const L=changeList();$("changes").innerHTML=L.length?L.map(([t,k])=>`<div class="chg"><span>${esc(t)}</span><button class="ok" data-undo="${esc(k)}">Undo</button></div>`).join(""):`<p class="small">None yet.</p>`;$("s4").disabled=!L.length}
+
+/* ---------- render ---------- */
+function openItems(r){const o=uniq(r.issues.filter(i=>NEEDS.has(i.kind)&&state(r,i)==="open"));
+  return["drug_missing","isolate","label_drug"].filter(k=>o.some(i=>i.kind===k)).length+o.filter(i=>!["drug_missing","isolate","label_drug"].includes(i.kind)).length}
+function render(){renderChanges();if(!books.length)return;last=run(books,profile,null,corr);const r=last;renderProfile(r);renderMap(r);
+  const nNeed=openItems(r),groups=new Set(r.ready.map(x=>x.group)).size;
+  $("figs").innerHTML=[[r.rows.length,"wells found"],[r.ready.length,"ARStat-ready"],[groups,"curves to fit"],[nNeed,nNeed===1?"thing to check":"things to check",nNeed>0]].map(([n,l,f])=>`<div class="fig1${f?" need":""}"><b>${n}</b><span>${l}</span></div>`).join("");
+  $("ready").className="readyline"+(nNeed?"":" done");$("ready").textContent=nNeed?`${nNeed} ${nNeed===1?"thing":"things"} still to check above. You can save now; they will be listed as unchecked in the report.`:"All checked. The table below is ready to upload.";
+  const tabsAll=r.map.flatMap(f=>f.tabs.map(t=>[f.file,t.name]));const cur=$("vsel").value;
+  $("vsel").innerHTML=tabsAll.map(([f,t])=>`<option value="${esc(f+"\u0001"+t)}">${esc(f)} › ${esc(t)}</option>`).join("");
+  if(tabsAll.some(([f,t])=>f+"\u0001"+t===cur))$("vsel").value=cur;else{const first=r.map.flatMap(f=>f.tabs.filter(t=>t.blocks.length).map(t=>f.file+"\u0001"+t.name))[0];if(first)$("vsel").value=first}
+  drawSheet();drawTable();["s1","s2","s3","c1"].forEach(id=>$(id).disabled=false);stampPreview();window.ehaImport.last=r}
+
+/* ---------- sheet viewer, with editable counts ---------- */
+const ROLE={L1:"L1 (hatched) count",egg:"egg (unhatched) count",dose:"dose",hdrL1:"L1 column header",hdrEgg:"egg column header",hdrDose:"dose column header",hdrTotal:"total column (checked against egg + L1)",label:"block label (the group)",rep:"replicate number",date:"date",isolate:"isolate",note:"note read by the page",bad:"problem: missing or not a count"};
+function shown(v){if(v==null)return"";if(v instanceof XDate)return v.iso();if(isNum(v))return Number.isInteger(v)?String(v):String(Math.round(v*1000)/1000);return String(v)}
+function curTab(){if(!last)return null;const[f,t]=($("vsel").value||"").split("\u0001");return last.map.flatMap(m=>m.tabs).find(x=>x.file===f&&x.name===t)||null}
+function original(f,t,a){const bk=books.find(b=>b.name===f);const sh=bk&&bk.sheets.find(x=>x.title===t);if(!sh)return null;const[r,c]=cellRC(a);return sh.get(r,c)}
+function drawSheet(){const tab=curTab();if(!tab){$("sheet").innerHTML='<p class="small" style="padding:12px">Pick a tab.</p>';return}
+  const outCells=new Set(tab.blocks.filter(b=>tab.excl||b.excl||b.dup).flatMap(b=>b.cells));
+  const sh=tab.sheet,R=Math.min(sh.nrow,250),C=Math.min(sh.ncol,45);let h=`<table class="sheet"><thead><tr><th class="rn"></th>${Array.from({length:C},(_,c)=>`<th>${colName(c)}</th>`).join("")}</tr></thead><tbody>`;
+  for(let r=0;r<R;r++){h+=`<tr><th class="rn">${r+1}</th>`;for(let c=0;c<C;c++){const v=sh.get(r,c),a=addr(r,c),role=tab.marks.get(a),ed=tab.edited.get(a),txt=shown(v);
+      const editable=role==="L1"||role==="egg"||role==="bad"||!!ed;
+      const out=outCells.has(a);let cls=role?"r-"+role:(txt?"r-ign":"");if(out)cls+=" r-out";if(ed)cls+=" r-edit";if(a===hitCell)cls+=" r-hit";if(editable)cls+=" ed";
+      const tip=(role?`${a}: ${ROLE[role]||role}${out?" · left out of the table":""}`:txt?`${a}: not used`:"")+(ed?` · corrected by you (was ${ed.was==null?"blank":shown(ed.was)})`:"")+(editable?" · click to correct":"");
+      h+=a===editCell?`<td class="${cls}"><input type="number" min="0" step="1" id="cellin" aria-label="New value for ${a}" value="${esc(txt)}" data-a="${a}"></td>`
+        :`<td class="${cls}${isNum(v)?" num":""}" data-a="${a}"${editable?` data-ed="1" tabindex="0"`:""}${tip?` title="${esc(tip)}"`:""}>${esc(role==="bad"&&!txt?"blank":txt)}</td>`}h+="</tr>"}
+  h+="</tbody></table>";if(sh.nrow>R||sh.ncol>C)h+=`<p class="small" style="padding:8px">Showing ${R} of ${sh.nrow} rows and ${C} of ${sh.ncol} columns.</p>`;$("sheet").innerHTML=h;
+  const focus=editCell||hitCell;const fc=focus&&$("sheet").querySelector(`td[data-a="${focus}"]`);if(fc)fc.scrollIntoView({block:"center",inline:"center"});
+  const inp=$("cellin");if(inp){inp.focus();inp.select()}}
+function commitEdit(a,raw){const tab=curTab();editCell="";if(!tab){drawSheet();return}const t=String(raw).trim();
+  if(t!==""&&!/^\d+$/.test(t)){$("savemsg").textContent=`${a}: a count must be a whole number (or empty for blank).`;drawSheet();return}
+  const val=t===""?null:+t,orig=original(tab.file,tab.name,a);const others=corr.cell_edits.filter(e=>!(e.file===tab.file&&e.sheet===tab.name&&e.cell===a));
+  corr.cell_edits=(val===orig||(val==null&&orig==null))?others:[...others,{file:tab.file,sheet:tab.name,cell:a,value:val,was:orig==null?null:isNum(orig)?orig:String(orig)}];
+  storeCorr();hitCell=a;render()}
+
+function drawTable(){if(!last)return;const rows=view==="ready"?last.ready:last.rows,cols=view==="ready"?RCOLS:TCOLS,max=300;
+  $("tbl").innerHTML=`<thead><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.slice(0,max).map(r=>`<tr>${cols.map(c=>`<td${typeof r[c]==="number"?' class="n"':""}>${esc(cell(c,r[c]))}</td>`).join("")}</tr>`).join("")}</tbody>`;
+  $("tblnote").textContent=rows.length>max?`Showing the first ${max} of ${rows.length} rows; saved files have all of them.`:`${rows.length} rows.`}
+
+async function addFiles(list,label){$("status").textContent="Reading…";const out=[];
+  for(const f of list){try{out.push({name:f.name,sheets:readBook(await f.arrayBuffer())})}catch(e){$("status").innerHTML=`<span class="err">Could not read ${esc(f.name)}: ${esc(e.message)}</span>`;return}}
+  books=out;$("status").textContent=label||`Read ${out.length} workbook${out.length>1?"s":""}: ${out.map(b=>b.name).join(", ")}`;render()}
+function b64File(b64,name){const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new File([u],name)}
+function loadExamples(){addFiles([b64File(window.__EX.wide,"example_wide_EHA.xlsx"),b64File(window.__EX.stacked,"example_stacked_EHA.xlsx")],"Showing two synthetic example workbooks. Drop your own to replace them.")}
+
+/* ---------- saving: every save gets a unique, traceable name ---------- */
+let dl=null;
+const IN_CLAUDE=!!(window.claude&&window.claude.use);
+function browserDownload(name,text,type){const u=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+const sha6=async t=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)))).map(x=>x.toString(16).padStart(2,"0")).join("").slice(0,6);
+function nowStamp(){const d=new Date();return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}`}
+async function stampOf(){return `${nowStamp()}_${await sha6(toCsv(last.rows,TCOLS)+JSON.stringify(corr))}`}
+async function stampPreview(){if(!last)return;const st=await stampOf();$("fname").textContent=`Next save: eha_arstat_ready_${st}.csv (date, time and a fingerprint of the contents, so earlier downloads are never overwritten).`}
+function corrJson(st){return JSON.stringify({_about:`eha-import ${VERSION} corrections, saved ${st}. Re-apply on the page with Load corrections, or in Python with --corrections.`,files:books.map(b=>b.name),...corr},null,2)}
+function report2(r,st){const open=uniq(r.issues.filter(i=>NEEDS.has(i.kind)&&state(r,i)==="open")),done=uniq(r.issues.filter(i=>NEEDS.has(i.kind)&&state(r,i)==="done"));
+  const L=["# EHA import report","",`eha-import ${VERSION} (web) · saved ${st}  `,`Files read: ${books.map(b=>b.name).join(", ")}  `,`Saved with: eha_arstat_ready_${st}.csv, eha_tidy_${st}.csv  `,`Wells found: **${r.rows.length}**, ARStat-ready: **${r.ready.length}**.`,"",
+    "## Still unchecked",""];L.push(...(open.length?open.map(i=>`- ${i.file} › ${i.sheet}: ${i.kind==="cell"?plainCell(i.detail).text:i.detail}`):["- none"]));
+  L.push("","## Checked by the user (kept as read)","",...(done.length?done.map(i=>`- ${i.file} › ${i.sheet}: ${i.kind==="cell"?plainCell(i.detail).text:i.detail}`):["- none"]));
+  L.push("","## Changes made","",...(changeList().length?changeList().map(([t])=>`- ${t}`):["- none"]),"","## Everything the importer decided","");
+  for(const[q,w]of r.decisions){L.push(`**${q}**`);for(const[k,s2]of w)L.push(`- ${k}: ${[...s2].filter(Boolean).sort().join("; ")}`);L.push("")}
+  return L.join("\n")+"\n"}
+async function save(kind){if(!last)return;const st=await stampOf();const F={ready:[`eha_arstat_ready_${st}.csv`,()=>toCsv(last.ready,RCOLS)],tidy:[`eha_tidy_${st}.csv`,()=>toCsv(last.rows,TCOLS)],report:[`eha_report_${st}.md`,()=>report2(last,st)],corr:[`eha_corrections_${st}.json`,()=>corrJson(st)]}[kind];
+  const[name,make]=F;const text=make();$("savemsg").textContent="";
+  const type=name.endsWith(".csv")?"text/csv":name.endsWith(".json")?"application/json":"text/plain";
+  if(!dl&&!IN_CLAUDE){browserDownload(name,text,type);$("savemsg").textContent=`Saved ${name}.`;return}
+  if(!dl){await copyText(text,`${name}: saving files isn't available here, so it was copied instead.`);return}
+  try{await dl.save({filename:name,data:new Blob([text],{type:name.endsWith(".csv")?"text/csv":name.endsWith(".json")?"application/json":"text/plain"})});$("savemsg").textContent=`Saved ${name}.`}catch(e){$("savemsg").textContent=`Not saved (${e&&e.message?e.message:"declined"}). Use Copy instead.`}}
+async function copyText(text,msg){try{await navigator.clipboard.writeText(text);$("savemsg").textContent=msg||"Copied."}catch(e){$("savemsg").textContent="Copy was blocked by the browser."}}
+
+/* ---------- actions ---------- */
+function toggleTab(f,t,reason){const ex=profile.exclude_runs||[];const i=ex.findIndex(x=>x.file===f&&x.sheet===t);profile.exclude_runs=i>=0?ex.filter((_,j)=>j!==i):[...ex,{file:f,sheet:t,reason:reason||"excluded"}];storeProfile();profileToForm();render()}
+function toggleBlock(f,t,b){const i=corr.exclude_blocks.findIndex(x=>x.file===f&&x.sheet===t&&x.block===b);const tab=last&&tabOf(last,f,t),bl=tab&&tab.blocks.find(x=>x.key===b);
+  corr.exclude_blocks=i>=0?corr.exclude_blocks.filter((_,j)=>j!==i):[...corr.exclude_blocks,{file:f,sheet:t,block:b,label:bl?bl.label:b,reason:"left out by user"}];storeCorr();render()}
+function setTp(f,t,date){corr.timepoints=corr.timepoints.filter(x=>!(x.file===f&&x.sheet===t));if(date)corr.timepoints.push({file:f,sheet:t,date,reason:"tab name's date chosen by user"});storeCorr();render()}
+function setIso(f,v){corr.isolates=corr.isolates.filter(x=>x.file!==f);if(v)corr.isolates.push({file:f,isolate:v});storeCorr();render()}
+function openSheet(f,t,a,edit){$("vsel").value=f+"\u0001"+t;hitCell=a||"";editCell=edit?a:"";drawSheet();$("viewBand").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}
+function onAct(e){const d=e.target.dataset;if(!d)return false;if(e.type==="click"&&e.target.type==="checkbox")return false;
+  if(d.ok!=null){oks.add(d.ok);storeOk();render();return true}
+  if(d.unok!=null){oks.delete(d.unok);storeOk();render();return true}
+  if(d.okkind){if(last)for(const i of last.issues)if(i.kind===d.okkind)oks.add(okKey(i));storeOk();render();return true}
+  if(d.view!=null&&!d.act){openSheet(d.view,d.tab,d.hit,false);return true}
+  switch(d.act){case"extab":toggleTab(d.file,d.tab,d.reason);return true;case"block":toggleBlock(d.file,d.tab,d.block);return true;
+    case"tp":setTp(d.file,d.tab,d.date);return true;case"untp":setTp(d.file,d.tab,null);return true;
+    case"edit":openSheet(d.file,d.tab,d.cell,true);return true;case"iso-ok":setIso(d.file,d.val);return true;
+    case"role-drug":profile={...profile,block_label_role:"assay_drug"};storeProfile();profileToForm();render();return true}return false}
+
+/* ---------- events ---------- */
+window.ehaImport={run,readBook,toCsv,RCOLS,TCOLS,version:VERSION,addFiles,get profile(){return profile},set profile(p){profile=p;profileToForm();storeProfile();render()},get corrections(){return corr},set corrections(c){corr={cell_edits:[],exclude_blocks:[],timepoints:[],isolates:[],...c};storeCorr();render()}};
+const drop=$("drop");drop.addEventListener("click",()=>$("files").click());drop.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("files").click()}});
+drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("on")});drop.addEventListener("dragleave",()=>drop.classList.remove("on"));
+drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("on");addFiles([...e.dataTransfer.files])});
+$("files").addEventListener("change",e=>{if(e.target.files.length)addFiles([...e.target.files])});
+$("ex").addEventListener("click",loadExamples);
+["sp","iso","role"].forEach(id=>$(id).addEventListener("change",()=>{formToProfile();render()}));
+document.querySelector(".top").addEventListener("click",onAct);
+document.querySelector(".top").addEventListener("change",e=>{const d=e.target.dataset;
+  if(d.lo!=null){e.target.checked?loOpen.add(d.lo):loOpen.delete(d.lo);render();return}
+  if(e.target.type==="checkbox"&&d.act){onAct(e);return}
+  if(d.file!=null&&e.target.closest("#drugs")){setFileDrug(d.file,e.target.value.trim());return}
+  if(d.isofile!=null){setIso(d.isofile,e.target.value.trim());return}
+  if(d.rule!=null){const st=new Set(last?last.map.map(m=>stemOf(m.file)):[]);const g=(profile.assay_drug_rules||[]).filter(x=>!st.has(x.match))[+d.rule];if(g){g.assay_drug=e.target.value.trim();profile.assay_drug_rules=profile.assay_drug_rules.filter(x=>x.assay_drug);storeProfile();profileToForm();render()}return}
+  if(d.why!=null){const x=(profile.exclude_runs||[]).find(x=>x.file===d.why&&x.sheet===d.tab);if(x){x.reason=e.target.value.trim()||"excluded";storeProfile();profileToForm();render()}}});
+$("drugs").addEventListener("click",e=>{const gi=e.target.dataset.delrule;if(gi==null)return;const st=new Set(last?last.map.map(m=>stemOf(m.file)):[]);const g=(profile.assay_drug_rules||[]).filter(x=>!st.has(x.match))[+gi];profile.assay_drug_rules=profile.assay_drug_rules.filter(x=>x!==g);storeProfile();profileToForm();render()});
+$("vsel").addEventListener("change",()=>{hitCell="";editCell="";drawSheet()});
+$("sheet").addEventListener("click",e=>{const td=e.target.closest("td[data-ed]");if(td){editCell=td.dataset.a;hitCell="";drawSheet()}});
+$("sheet").addEventListener("keydown",e=>{if(e.target.id==="cellin"){if(e.key==="Enter")commitEdit(e.target.dataset.a,e.target.value);if(e.key==="Escape"){editCell="";drawSheet()}}else{const td=e.target.closest&&e.target.closest("td[data-ed]");if(td&&(e.key==="Enter"||e.key===" ")){e.preventDefault();editCell=td.dataset.a;drawSheet()}}});
+$("sheet").addEventListener("focusout",e=>{if(e.target.id==="cellin"&&editCell)commitEdit(e.target.dataset.a,e.target.value)});
+$("changes").addEventListener("click",e=>{const u=e.target.dataset.undo;if(!u)return;const[k,i]=u.split("|");
+  if(k==="ex"){profile.exclude_runs.splice(+i,1);storeProfile();profileToForm()}else{const key={bl:"exclude_blocks",ce:"cell_edits",tp:"timepoints",is:"isolates"}[k];corr[key].splice(+i,1);storeCorr()}render()});
+$("cload").addEventListener("click",()=>$("cfile").click());
+$("cfile").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{const c=JSON.parse(await f.text());corr={cell_edits:c.cell_edits||[],exclude_blocks:c.exclude_blocks||[],timepoints:c.timepoints||[],isolates:c.isolates||[]};storeCorr();render();$("savemsg").textContent=`Loaded corrections from ${f.name}.`}catch(err){$("savemsg").textContent="That file is not a corrections file: "+err.message}e.target.value=""});
+$("papply").addEventListener("click",()=>{try{profile={...DEFAULT_PROFILE,...JSON.parse($("pjson").value)};storeProfile();profileToForm();render();$("savemsg").textContent="Profile applied."}catch(e){$("savemsg").textContent="That JSON did not parse: "+e.message}});
+$("pcopy").addEventListener("click",()=>copyText(JSON.stringify(profile,null,2),"Profile copied."));
+$("psave").addEventListener("click",async()=>{if(!dl){if(!IN_CLAUDE)browserDownload(`eha_profile_${nowStamp()}.json`,JSON.stringify(profile,null,2),"application/json");return}try{await dl.save({filename:`eha_profile_${nowStamp()}.json`,data:new Blob([JSON.stringify(profile,null,2)],{type:"application/json"})})}catch(e){}});
+$("pload").addEventListener("click",()=>$("pfile").click());
+$("pfile").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{profile={...DEFAULT_PROFILE,...JSON.parse(await f.text())};storeProfile();profileToForm();render()}catch(err){$("savemsg").textContent="That file is not a valid profile: "+err.message}e.target.value=""});
+$("s1").addEventListener("click",()=>save("ready"));$("s2").addEventListener("click",()=>save("tidy"));$("s3").addEventListener("click",()=>save("report"));$("s4").addEventListener("click",()=>save("corr"));
+$("c1").addEventListener("click",()=>last&&copyText(toCsv(last.ready,RCOLS),"ARStat-ready CSV copied: paste it into a text file saved as .csv."));
+$("v1").addEventListener("click",()=>{view="ready";$("v1").setAttribute("aria-pressed","true");$("v2").setAttribute("aria-pressed","false");drawTable()});
+$("v2").addEventListener("click",()=>{view="tidy";$("v2").setAttribute("aria-pressed","true");$("v1").setAttribute("aria-pressed","false");drawTable()});
+
+profileToForm();renderChanges();
+if(window.XLSX){$("status").textContent="Ready.";loadExamples()}else{$("status").innerHTML='<span class="err">The spreadsheet reader did not load. Check the connection and reload.</span>'}
+(async()=>{try{dl=window.claude&&window.claude.use?await window.claude.use("downloads"):null}catch(e){dl=null}
+  const can=dl||!IN_CLAUDE,sv=can?"Save":"Copy";["s1","s2","s3","s4"].forEach(id=>{const b=$(id);b.textContent=b.textContent.replace(/^Save/,sv)});$("psave").hidden=!can})();
+}
+</script>
+</body>
+</html>

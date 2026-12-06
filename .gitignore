@@ -1,0 +1,9 @@
+# your own data and outputs stay off GitHub
+*.xlsx
+*.xlsm
+*.csv
+!docs/*.csv
+out/
+examples/
+__pycache__/
+.DS_Store

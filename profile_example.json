@@ -1,0 +1,25 @@
+{
+  "_about": "Example lab profile for eha-import. Copy it, edit it to your lab's conventions, and pass it with --profile. Every field is optional; anything left out uses the default shown in eha_import.py (DEFAULT_PROFILE). Keys starting with _ are comments.",
+
+  "species": "Haemonchus_contortus",
+
+  "_isolate_names": "Isolate/strain names to look for in FILE NAMES when a sheet does not name its isolate in cell A1. A match is reported as a guess for you to confirm.",
+  "isolate_names": ["MHco3", "MHco18", "ISE"],
+
+  "_setup_date_labels": "Words that start the line giving the assay set-up date (lower case). The date after it (m/d/yy) becomes the time point.",
+  "setup_date_labels": ["egglution", "set up", "setup", "plated", "eggs isolated"],
+  "read_date_labels": ["result", "read", "scored", "counted"],
+
+  "_block_label_role": "What the text above a wide block means. 'treatment_arm' (default): it names a group, e.g. the animal or its in vivo treatment, so a drug name there is NOT the drug in the wells. 'assay_drug': it names the drug in the wells.",
+  "block_label_role": "treatment_arm",
+
+  "_assay_drug_rules": "Conventions for when the assay drug is not written anywhere. 'match' is looked for (whole word, any case) in the file name, sheet name and block label.",
+  "assay_drug_rules": [
+    {"match": "EHA", "assay_drug": "thiabendazole", "confirmed_by": "name, date"}
+  ],
+
+  "_exclude_runs": "Whole sheets to leave out of analysis. They stay in eha_tidy.csv, marked, with the reason.",
+  "exclude_runs": [
+    {"file": "my_eha_2026.xlsx", "sheet": "1.5.26", "reason": "redone 1/12/26 with fresh dilutions", "confirmed_by": "name, date"}
+  ]
+}
