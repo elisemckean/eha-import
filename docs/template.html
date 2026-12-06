@@ -83,6 +83,9 @@ button[disabled]{opacity:.45;cursor:not-allowed}
 .iss.info{border-left-color:var(--line);color:var(--mute)}
 .iss .ok{min-height:28px;margin:4px 0 0}
 .fig1 a{color:inherit;text-decoration:none}
+.empty{border:2px dashed var(--line);padding:28px 20px;color:var(--mute);background:var(--plane2)}
+.empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
+.empty button{margin-top:12px}
 .vhead{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;justify-content:space-between}
 .vhead select{width:auto;max-width:100%}
 .key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;margin:10px 0}
@@ -149,7 +152,7 @@ footer{border-top:1px solid var(--line)}
 <body>
 <header class="band"><div class="wrap">
 <h1>EHA import for ARStat</h1>
-<p class="lede">Drop in raw egg-hatch workbooks as your lab keeps them. The page finds the count blocks on every tab, builds one tidy table for ARStat, and lists what a person still needs to decide. Files are read in this browser; nothing is uploaded.</p>
+<p class="lede">Drop in raw egg-hatch workbooks as your lab keeps them, or try the example workbooks first. The page finds the count blocks on every tab, builds one tidy table for ARStat, and lists what a person still needs to decide. Files are read in this browser; nothing is uploaded.</p>
 <div class="top">
 <div>
   <div class="panel">
@@ -159,7 +162,7 @@ footer{border-top:1px solid var(--line)}
     </div>
     <input type="file" id="files" accept=".xlsx,.xlsm" multiple hidden>
     <p class="status" id="status" aria-live="polite">Loading the spreadsheet reader…</p>
-    <div class="row"><button id="ex">Show the example workbooks</button></div>
+    <div class="row"><button id="ex">Try it with example workbooks</button><button id="clr" hidden>Clear</button></div>
   </div>
   <div class="panel">
     <h2>Lab profile</h2>
@@ -495,7 +498,14 @@ function renderChanges(){const L=changeList();$("changes").innerHTML=L.length?L.
 /* ---------- render ---------- */
 function openItems(r){const o=uniq(r.issues.filter(i=>NEEDS.has(i.kind)&&state(r,i)==="open"));
   return["drug_missing","isolate","label_drug"].filter(k=>o.some(i=>i.kind===k)).length+o.filter(i=>!["drug_missing","isolate","label_drug"].includes(i.kind)).length}
-function render(){renderChanges();if(!books.length)return;last=run(books,profile,null,corr);const r=last;renderProfile(r);renderMap(r);
+function renderEmpty(){last=null;$("figs").innerHTML="";
+  $("map").innerHTML=`<div class="empty"><b>No workbook yet</b>Drop an .xlsx file into the drop box. Each tab will appear here with what the page found in it and anything that needs your eye.<br><button id="ex2">Try it with example workbooks</button></div>`;
+  $("sheet").innerHTML='<p class="small" style="padding:12px">Open a workbook to see its tabs here.</p>';$("vsel").innerHTML="";
+  $("tbl").innerHTML="";$("tblnote").textContent="";$("ready").className="";$("ready").textContent="";$("fname").textContent="";
+  ["f_drug","f_iso","f_role"].forEach(id=>$(id).classList.remove("need"));$("drugs").innerHTML="";$("isowhy").innerHTML="";$("rolewhy").innerHTML="";
+  $("drughint").textContent="Only needed when a workbook never says which drug was used.";
+  ["s1","s2","s3","c1"].forEach(id=>$(id).disabled=true);$("clr").hidden=true;window.ehaImport.last=null}
+function render(){renderChanges();if(!books.length){renderEmpty();return}$("clr").hidden=false;last=run(books,profile,null,corr);const r=last;renderProfile(r);renderMap(r);
   const nNeed=openItems(r),groups=new Set(r.ready.map(x=>x.group)).size;
   $("figs").innerHTML=[[r.rows.length,"wells found"],[r.ready.length,"ARStat-ready"],[groups,"curves to fit"],[nNeed,nNeed===1?"thing to check":"things to check",nNeed>0]].map(([n,l,f])=>`<div class="fig1${f?" need":""}"><b>${n}</b><span>${l}</span></div>`).join("");
   $("ready").className="readyline"+(nNeed?"":" done");$("ready").textContent=nNeed?`${nNeed} ${nNeed===1?"thing":"things"} still to check above. You can save now; they will be listed as unchecked in the report.`:"All checked. The table below is ready to upload.";
@@ -535,7 +545,7 @@ async function addFiles(list,label){$("status").textContent="Reading…";const o
   for(const f of list){try{out.push({name:f.name,sheets:readBook(await f.arrayBuffer())})}catch(e){$("status").innerHTML=`<span class="err">Could not read ${esc(f.name)}: ${esc(e.message)}</span>`;return}}
   books=out;$("status").textContent=label||`Read ${out.length} workbook${out.length>1?"s":""}: ${out.map(b=>b.name).join(", ")}`;render()}
 function b64File(b64,name){const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new File([u],name)}
-function loadExamples(){addFiles([b64File(window.__EX.wide,"example_wide_EHA.xlsx"),b64File(window.__EX.stacked,"example_stacked_EHA.xlsx")],"Showing two synthetic example workbooks. Drop your own to replace them.")}
+function loadExamples(){addFiles([b64File(window.__EX.wide,"example_wide_EHA.xlsx"),b64File(window.__EX.stacked,"example_stacked_EHA.xlsx")],"Showing two made-up example workbooks with planted problems to try. Drop your own to replace them, or Clear.")}
 
 /* ---------- saving: every save gets a unique, traceable name ---------- */
 let dl=null;
@@ -585,6 +595,8 @@ drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("on")
 drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("on");addFiles([...e.dataTransfer.files])});
 $("files").addEventListener("change",e=>{if(e.target.files.length)addFiles([...e.target.files])});
 $("ex").addEventListener("click",loadExamples);
+$("map").addEventListener("click",e=>{if(e.target.id==="ex2")loadExamples()});
+$("clr").addEventListener("click",()=>{books=[];$("files").value="";$("status").textContent="Cleared. Drop a workbook to start.";render()});
 ["sp","iso","role"].forEach(id=>$(id).addEventListener("change",()=>{formToProfile();render()}));
 document.querySelector(".top").addEventListener("click",onAct);
 document.querySelector(".top").addEventListener("change",e=>{const d=e.target.dataset;
@@ -614,7 +626,7 @@ $("v1").addEventListener("click",()=>{view="ready";$("v1").setAttribute("aria-pr
 $("v2").addEventListener("click",()=>{view="tidy";$("v2").setAttribute("aria-pressed","true");$("v1").setAttribute("aria-pressed","false");drawTable()});
 
 profileToForm();renderChanges();
-if(window.XLSX){$("status").textContent="Ready.";loadExamples()}else{$("status").innerHTML='<span class="err">The spreadsheet reader did not load. Check the connection and reload.</span>'}
+if(window.XLSX){$("status").textContent="Ready. Drop a workbook to start.";renderEmpty()}else{$("status").innerHTML='<span class="err">The spreadsheet reader did not load. Check the connection and reload.</span>'}
 (async()=>{try{dl=window.claude&&window.claude.use?await window.claude.use("downloads"):null}catch(e){dl=null}
   const can=dl||!IN_CLAUDE,sv=can?"Save":"Copy";["s1","s2","s3","s4"].forEach(id=>{const b=$(id);b.textContent=b.textContent.replace(/^Save/,sv)});$("psave").hidden=!can})();
 }
